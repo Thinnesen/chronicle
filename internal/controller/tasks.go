@@ -20,7 +20,7 @@ import (
 type TaskQueue interface {
 	Enqueue(ctx context.Context, t archive.NewTask) error
 	Cancel(ctx context.Context, id, reason string) error
-	ForWorkflow(ctx context.Context, workflowUID string) ([]archive.Task, error)
+	ForWorkflow(ctx context.Context, workflowUID string) ([]archive.Task, time.Time, error)
 	CancelRun(ctx context.Context, workflowUID, reason string) error
 }
 
@@ -45,13 +45,16 @@ func (r *WorkflowReconciler) observeTasks(ctx context.Context, wf *chroniclev1al
 	if r.Tasks == nil || !slices.ContainsFunc(slices.Collect(maps.Values(wf.Status.Nodes)), openTask) {
 		return nil, nil
 	}
-	list, err := r.Tasks.ForWorkflow(ctx, string(wf.UID))
+	list, dbNow, err := r.Tasks.ForWorkflow(ctx, string(wf.UID))
 	if err != nil {
 		return nil, queueDownError{err}
 	}
+	// The database clock writes the task times. The shift puts them into the controller clock, so that the
+	// timeouts do not depend on the clock difference between the two hosts.
+	shift := time.Since(dbNow)
 	out := make(map[string]engine.TaskResult, len(list))
 	for _, t := range list {
-		out[t.ID] = taskResult(t)
+		out[t.ID] = taskResult(t, shift)
 	}
 	return out, nil
 }
@@ -60,9 +63,9 @@ func openTask(n chroniclev1alpha1.NodeStatus) bool {
 	return n.Type == chroniclev1alpha1.NodeTask && n.FinishedAt == nil
 }
 
-func taskResult(t archive.Task) engine.TaskResult {
-	r := engine.TaskResult{Message: t.Message, Output: t.Output, EnqueuedAt: metav1.NewTime(t.CreatedAt),
-		StartedAt: metaTime(t.StartedAt), HeartbeatAt: metaTime(t.HeartbeatAt), FinishedAt: metaTime(t.FinishedAt)}
+func taskResult(t archive.Task, shift time.Duration) engine.TaskResult {
+	r := engine.TaskResult{Message: t.Message, Output: t.Output, EnqueuedAt: metav1.NewTime(t.CreatedAt.Add(shift)),
+		StartedAt: metaTime(t.StartedAt, shift), HeartbeatAt: metaTime(t.HeartbeatAt, shift), FinishedAt: metaTime(t.FinishedAt, shift)}
 	switch t.State {
 	case archive.TaskPending:
 		r.Phase = chroniclev1alpha1.NodePending
@@ -103,10 +106,10 @@ func (r *WorkflowReconciler) applyTask(ctx context.Context, wf *chroniclev1alpha
 	return nil
 }
 
-func metaTime(t *time.Time) *metav1.Time {
+func metaTime(t *time.Time, shift time.Duration) *metav1.Time {
 	if t == nil {
 		return nil
 	}
-	m := metav1.NewTime(*t)
+	m := metav1.NewTime(t.Add(shift))
 	return &m
 }
