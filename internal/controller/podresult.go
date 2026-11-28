@@ -80,7 +80,9 @@ func containerStatus(list []corev1.ContainerStatus, name string) corev1.Containe
 
 // terminated reads the result of the main container. prefix is the key prefix of its artifacts.
 func terminated(t *corev1.ContainerStateTerminated, prefix string) engine.PodResult {
-	r := engine.PodResult{Phase: v1alpha1.NodeSucceeded, FinishedAt: &t.FinishedAt}
+	// Copies, because the Pod can be the shared object of the cache, and the status keeps these pointers.
+	finishedAt, exitCode := t.FinishedAt, t.ExitCode
+	r := engine.PodResult{Phase: v1alpha1.NodeSucceeded, FinishedAt: &finishedAt}
 	var msg executor.Message
 	if json.Unmarshal([]byte(t.Message), &msg) == nil {
 		r.Outputs = outputs(msg, prefix)
@@ -91,7 +93,7 @@ func terminated(t *corev1.ContainerStateTerminated, prefix string) engine.PodRes
 	if r.Outputs == nil {
 		r.Outputs = &v1alpha1.Outputs{}
 	}
-	r.Outputs.ExitCode = &t.ExitCode
+	r.Outputs.ExitCode = &exitCode
 	if t.ExitCode == 0 {
 		return r
 	}
