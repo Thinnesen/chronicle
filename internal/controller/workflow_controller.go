@@ -117,8 +117,11 @@ func (r *WorkflowReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 		return ctrl.Result{}, err
 	}
 	// The phase after restart: the first reconcile of a retry must also respect the limit.
-	if size := r.tooLarge(&wf, res.Status); size > 0 && !finished(wf.Status.Phase) {
-		return r.failTooLarge(ctx, &wf, size)
+	// A finished run starts no Pods, so it skips the cost of the size check.
+	if !finished(wf.Status.Phase) {
+		if size := r.tooLarge(&wf, res.Status); size > 0 {
+			return r.failTooLarge(ctx, &wf, size)
+		}
 	}
 	if err := r.claims(ctx, &wf, spec, &res.Status); errors.Is(err, resolve.ErrInvalid) {
 		return r.setError(ctx, &wf, err.Error())
@@ -285,7 +288,9 @@ func (g templateGetter) Get(ctx context.Context, name string, clusterScope bool)
 // observePods returns the state of the Pods of a workflow by Pod name.
 func (r *WorkflowReconciler) observePods(ctx context.Context, wf *chroniclev1alpha1.Workflow) (map[string]engine.PodResult, error) {
 	var list corev1.PodList
-	if err := r.List(ctx, &list, client.InNamespace(wf.Namespace), client.MatchingLabels{LabelWorkflowUID: string(wf.UID)}); err != nil {
+	// The Pods come from the cache without a copy. podResult only reads them and keeps no pointer into them.
+	if err := r.List(ctx, &list, client.InNamespace(wf.Namespace), client.MatchingLabels{LabelWorkflowUID: string(wf.UID)},
+		client.UnsafeDisableDeepCopy); err != nil {
 		return nil, fmt.Errorf("list the workflow Pods: %w", err)
 	}
 	pods := make(map[string]engine.PodResult, len(list.Items))
