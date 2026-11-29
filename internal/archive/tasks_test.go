@@ -91,7 +91,7 @@ func TestTaskQueue(t *testing.T) {
 
 	checkList(t, s, []string{TaskFailed, TaskCancelled}, 2)
 	checkList(t, s, nil, 3) // The API gives nil for "all states".
-	tasks, err := s.ForWorkflow(ctx, "11111111-0000-0000-0000-000000000001")
+	tasks, _, err := s.ForWorkflow(ctx, "11111111-0000-0000-0000-000000000001")
 	if err != nil || len(tasks) != 3 {
 		t.Fatalf("tasks: %v %d", err, len(tasks))
 	}
@@ -174,7 +174,7 @@ func TestOpenRuns(t *testing.T) {
 	if err != nil || len(runs) != 1 || runs[0] != (OpenRun{"team-a", "wf2", other.WorkflowUID}) {
 		t.Fatalf("open runs after the cancel: %v %+v", err, runs)
 	}
-	tasks, err := s.ForWorkflow(ctx, newTask(0).WorkflowUID)
+	tasks, _, err := s.ForWorkflow(ctx, newTask(0).WorkflowUID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,9 +204,13 @@ func TestCompleteKinds(t *testing.T) {
 	if err := s.Complete(ctx, "team-a", task.ID, lease, "", "the address is invalid", false); err != nil {
 		t.Fatal(err)
 	}
-	tasks, err := s.ForWorkflow(ctx, task.WorkflowUID)
+	tasks, dbNow, err := s.ForWorkflow(ctx, task.WorkflowUID)
 	if err != nil || len(tasks) != 1 || tasks[0].State != TaskError || tasks[0].Message != "the address is invalid" {
-		t.Errorf("tasks = %+v, %v", tasks, err)
+		t.Fatalf("tasks = %+v, %v", tasks, err)
+	}
+	// The controller measures the task times from the database time of the read.
+	if dbNow.Before(*tasks[0].FinishedAt) || dbNow.Sub(tasks[0].CreatedAt) > time.Minute {
+		t.Errorf("database time %v, task created %v and finished %v", dbNow, tasks[0].CreatedAt, *tasks[0].FinishedAt)
 	}
 }
 

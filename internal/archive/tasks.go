@@ -49,11 +49,12 @@ type Task struct {
 const taskColumns = `id, namespace, workflow_uid::text, workflow, node_id, node_name, idempotency_key, queue, name, input::text, traceparent,
 	state, message, worker, coalesce(output::text, ''), created_at, started_at, heartbeat_at, finished_at`
 
-func scanTask(row pgx.Row) (Task, error) {
+// scanTask reads the taskColumns of a row, and then the columns in extra.
+func scanTask(row pgx.Row, extra ...any) (Task, error) {
 	var t Task
-	err := row.Scan(&t.ID, &t.Namespace, &t.WorkflowUID, &t.Workflow, &t.NodeID, &t.NodeName, &t.IdempotencyKey,
+	err := row.Scan(append([]any{&t.ID, &t.Namespace, &t.WorkflowUID, &t.Workflow, &t.NodeID, &t.NodeName, &t.IdempotencyKey,
 		&t.Queue, &t.Name, &t.Input, &t.Traceparent, &t.State, &t.Message, &t.Worker, &t.Output, &t.CreatedAt,
-		&t.StartedAt, &t.HeartbeatAt, &t.FinishedAt)
+		&t.StartedAt, &t.HeartbeatAt, &t.FinishedAt}, extra...)...)
 	return t, err
 }
 
@@ -81,22 +82,24 @@ func (s *Store) Cancel(ctx context.Context, id, reason string) error {
 	return nil
 }
 
-// ForWorkflow returns the tasks of a run.
-func (s *Store) ForWorkflow(ctx context.Context, workflowUID string) ([]Task, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+taskColumns+` FROM tasks WHERE workflow_uid = $1`, workflowUID)
+// ForWorkflow returns the tasks of a run and the database time of the read. The database clock writes the task
+// times, so the controller compares them with this time and not with its own clock. The time is zero without tasks.
+func (s *Store) ForWorkflow(ctx context.Context, workflowUID string) ([]Task, time.Time, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+taskColumns+`, now() FROM tasks WHERE workflow_uid = $1`, workflowUID)
 	if err != nil {
-		return nil, fmt.Errorf("read the tasks: %w", err)
+		return nil, time.Time{}, fmt.Errorf("read the tasks: %w", err)
 	}
 	defer rows.Close()
 	var out []Task
+	var now time.Time
 	for rows.Next() {
-		t, err := scanTask(rows)
+		t, err := scanTask(rows, &now)
 		if err != nil {
-			return nil, fmt.Errorf("read the tasks: %w", err)
+			return nil, time.Time{}, fmt.Errorf("read the tasks: %w", err)
 		}
 		out = append(out, t)
 	}
-	return out, rows.Err()
+	return out, now, rows.Err()
 }
 
 // OpenRun is a run that has open tasks.
