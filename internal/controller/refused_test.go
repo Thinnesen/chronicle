@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"errors"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -55,9 +56,9 @@ func (q *downQueue) Enqueue(ctx context.Context, t archive.NewTask) error {
 	return q.fakeQueue.Enqueue(ctx, t)
 }
 
-func (q *downQueue) ForWorkflow(ctx context.Context, uid string) ([]archive.Task, error) {
+func (q *downQueue) ForWorkflow(ctx context.Context, uid string) ([]archive.Task, time.Time, error) {
 	if q.down {
-		return nil, errFakeDown
+		return nil, time.Time{}, errFakeDown
 	}
 	return q.fakeQueue.ForWorkflow(ctx, uid)
 }

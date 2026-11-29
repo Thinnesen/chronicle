@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -378,11 +379,13 @@ func (f *fakeArchive) Save(_ context.Context, _ *chroniclev1alpha1.Workflow, don
 	return nil
 }
 
-// fakeQueue records the enqueued tasks and returns the tasks that a test sets.
+// fakeQueue records the enqueued tasks and returns the tasks that a test sets. dbNow is the database time of a
+// read. Zero means the time of the controller.
 type fakeQueue struct {
 	added     []archive.NewTask
 	tasks     []archive.Task
 	cancelled []string
+	dbNow     time.Time
 }
 
 func (q *fakeQueue) Enqueue(_ context.Context, t archive.NewTask) error {
@@ -392,7 +395,12 @@ func (q *fakeQueue) Enqueue(_ context.Context, t archive.NewTask) error {
 
 func (q *fakeQueue) Cancel(context.Context, string, string) error { return nil }
 
-func (q *fakeQueue) ForWorkflow(context.Context, string) ([]archive.Task, error) { return q.tasks, nil }
+func (q *fakeQueue) ForWorkflow(context.Context, string) ([]archive.Task, time.Time, error) {
+	if q.dbNow.IsZero() {
+		return q.tasks, time.Now(), nil
+	}
+	return q.tasks, q.dbNow, nil
+}
 
 func (q *fakeQueue) CancelRun(_ context.Context, workflowUID, reason string) error {
 	q.cancelled = append(q.cancelled, workflowUID+": "+reason)
