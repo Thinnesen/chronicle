@@ -17,6 +17,14 @@ import (
 // maxItems is the largest fan-out. It is also the CRD limit of withItems.
 const maxItems = expr.MaxItems
 
+// The byte estimates of a fan-out. The controller fails a run above maxRunBytes. A node takes about 0.5 KiB of the
+// status. An item with a retryStrategy has two nodes of about 0.75 KiB (measured: 2002 such nodes took 1479 KiB).
+const (
+	maxRunBytes    = 1 << 20
+	nodeBytes      = 512
+	retryItemBytes = 1536
+)
+
 // runGroup runs a task with withItems or withParam. The task group node has one child for each item.
 func (b *boundary) runGroup(t *task) {
 	id := b.e.nodeID(t.nodeName)
@@ -34,6 +42,13 @@ func (b *boundary) runGroup(t *task) {
 		b.e.save(g)
 		return
 	}
+	if len(g.Children) == 0 {
+		if msg := b.fanOutTooLarge(t, len(items)); msg != "" {
+			b.e.setPhase(&g, v1alpha1.NodeError, msg)
+			b.e.save(g)
+			return
+		}
+	}
 	for i := range items {
 		b.runOne(t, itemNodeName(t.nodeName, i, items[i]), &items[i], id)
 	}
@@ -42,6 +57,21 @@ func (b *boundary) runGroup(t *task) {
 		b.e.setPhase(&g, p, "")
 		b.e.save(g)
 	}
+}
+
+// fanOutTooLarge returns a message when the estimated status of the run with a new fan-out is above maxRunBytes, or "".
+// The nodes inside an item are not known yet, so the controller size check stays the final guard.
+func (b *boundary) fanOutTooLarge(t *task, items int) string {
+	perItem, retries, hint := nodeBytes, "", "Split the work into more runs"
+	if tmpl := b.e.templates[t.call.Template]; tmpl != nil && tmpl.RetryStrategy != nil {
+		perItem, retries, hint = retryItemBytes, " with retries", hint+", or remove the retries"
+	}
+	size := len(b.e.nodes)*nodeBytes + items*perItem
+	if size <= maxRunBytes {
+		return ""
+	}
+	return fmt.Sprintf("the fan-out of %d items%s would make the run too large: about %d KiB, more than the limit of %d KiB. %s",
+		items, retries, size>>10, maxRunBytes>>10, hint)
 }
 
 // items returns the withItems list, the numbers of withSequence, or the parsed JSON list of withParam.
