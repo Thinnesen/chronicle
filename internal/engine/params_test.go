@@ -179,10 +179,13 @@ func TestFanOutTooLarge(t *testing.T) {
 		{"1000 then 500 items", `
     - {name: a, template: r, withSequence: {count: 1000}}
     - {name: b, template: r, depends: a, withSequence: {count: 500}}`, "", "wf.b", 1000,
-			"the fan-out of 500 items would make the run too large: about 1127 KiB, more than the limit of 1024 KiB"},
+			"the fan-out of 500 items would make the run too large: about 1128 KiB, more than the limit of 1024 KiB"},
 		{"650 items with retries", "    - {name: a, template: r, withSequence: {count: 650}}", "retryStrategy: {limit: 1}, ", "wf.a", 650, ""},
+		{"681 items with retries", "    - {name: a, template: r, withSequence: {count: 681}}", "retryStrategy: {limit: 1}, ", "wf.a", 681, ""},
+		{"682 items with retries", "    - {name: a, template: r, withSequence: {count: 682}}", "retryStrategy: {limit: 1}, ", "wf.a", 0,
+			"the fan-out of 682 items with retries would make the run too large: about 1025 KiB, more than the limit of 1024 KiB"},
 		{"1000 items with retries", "    - {name: a, template: r, withSequence: {count: 1000}}", "retryStrategy: {limit: 1}, ", "wf.a", 0,
-			"the fan-out of 1000 items with retries would make the run too large: about 1501 KiB, more than the limit of 1024 KiB"},
+			"the fan-out of 1000 items with retries would make the run too large: about 1502 KiB, more than the limit of 1024 KiB"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

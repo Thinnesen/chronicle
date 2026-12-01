@@ -72,7 +72,7 @@ func (b *boundary) fanOutTooLarge(t *task, items int) string {
 		return ""
 	}
 	return fmt.Sprintf("the fan-out of %d items%s would make the run too large: about %d KiB, more than the limit of %d KiB. %s",
-		items, retries, size>>10, maxRunBytes>>10, hint)
+		items, retries, (size+1023)>>10, maxRunBytes>>10, hint)
 }
 
 // items returns the withItems list, the numbers of withSequence, or the parsed JSON list of withParam.
