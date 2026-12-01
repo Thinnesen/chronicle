@@ -18,7 +18,7 @@ import (
 
 // TaskQueue holds the tasks of the task templates. The archive database implements it.
 type TaskQueue interface {
-	Enqueue(ctx context.Context, t archive.NewTask) error
+	Enqueue(ctx context.Context, tasks ...archive.NewTask) error
 	Cancel(ctx context.Context, id, reason string) error
 	ForWorkflow(ctx context.Context, workflowUID string) ([]archive.Task, time.Time, error)
 	CancelRun(ctx context.Context, workflowUID, reason string) error
@@ -82,26 +82,53 @@ func taskResult(t archive.Task, shift time.Duration) engine.TaskResult {
 	return r
 }
 
-// applyTask puts a task into the queue or cancels it.
-func (r *WorkflowReconciler) applyTask(ctx context.Context, wf *chroniclev1alpha1.Workflow, a engine.Action) error {
-	if r.Tasks == nil {
+// splitEnqueues separates the task enqueues from the other actions.
+func splitEnqueues(actions []engine.Action) (rest []engine.Action, tasks []engine.EnqueueTask) {
+	for _, a := range actions {
+		if t, ok := a.(engine.EnqueueTask); ok {
+			tasks = append(tasks, t)
+		} else {
+			rest = append(rest, a)
+		}
+	}
+	return rest, tasks
+}
+
+// enqueueTasks puts the tasks into the queue in one call. When the queue does not answer, it returns a problem for each
+// node, so that the nodes show the wait.
+func (r *WorkflowReconciler) enqueueTasks(ctx context.Context, wf *chroniclev1alpha1.Workflow, tasks []engine.EnqueueTask) []nodeProblem {
+	if r.Tasks == nil || len(tasks) == 0 {
 		return nil
 	}
-	switch a := a.(type) {
-	case engine.EnqueueTask:
-		err := r.Tasks.Enqueue(ctx, archive.NewTask{
+	add := make([]archive.NewTask, len(tasks))
+	for i, a := range tasks {
+		add[i] = archive.NewTask{
 			ID: a.TaskID, Namespace: wf.Namespace, WorkflowUID: string(wf.UID), Workflow: wf.Name,
 			NodeID: a.NodeID, NodeName: a.NodeName, IdempotencyKey: a.IdempotencyKey, Queue: a.Queue, Name: a.Name, Input: a.Input,
 			Traceparent: r.traceparent(wf, a.NodeID),
-		})
-		if err != nil {
-			logf.FromContext(ctx).Error(err, "Failed to put the task into the queue", "node", a.NodeName)
-			return nodeProblem{nodeID: a.NodeID, err: errQueueDown}
 		}
-	case engine.CancelTask:
-		if err := r.Tasks.Cancel(ctx, a.TaskID, a.Reason); err != nil {
-			return fmt.Errorf("cancel the task %s: %w", a.TaskID, err)
+	}
+	if err := r.Tasks.Enqueue(ctx, add...); err != nil {
+		logf.FromContext(ctx).Error(err, "Failed to put the tasks into the queue", "tasks", len(tasks))
+		problems := make([]nodeProblem, len(tasks))
+		for i, a := range tasks {
+			problems[i] = nodeProblem{nodeID: a.NodeID, err: errQueueDown}
 		}
+		return problems
+	}
+	for _, a := range tasks {
+		countAction(a)
+	}
+	return nil
+}
+
+// cancelTask cancels a task in the queue.
+func (r *WorkflowReconciler) cancelTask(ctx context.Context, a engine.CancelTask) error {
+	if r.Tasks == nil {
+		return nil
+	}
+	if err := r.Tasks.Cancel(ctx, a.TaskID, a.Reason); err != nil {
+		return fmt.Errorf("cancel the task %s: %w", a.TaskID, err)
 	}
 	return nil
 }

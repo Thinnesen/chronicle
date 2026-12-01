@@ -122,6 +122,10 @@ spec:
         {{- end }}
         - --executor-image={{ include "chronicle.image" . }}
         - --executor-image-volume={{ .Values.manager.executorImageVolume }}
+        {{- with .Values.manager.podCreateQPS }}
+        - --pod-create-qps={{ . }}
+        - --pod-create-burst={{ $.Values.manager.podCreateBurst }}
+        {{- end }}
         {{- if .Values.archive.existingSecret }}
         - --archive-dsn-file=/etc/chronicle/archive/{{ .Values.archive.key }}
         {{- with .Values.archive.retention }}

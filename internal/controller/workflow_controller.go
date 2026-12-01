@@ -10,6 +10,7 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 	"golang.org/x/sync/errgroup"
+	"golang.org/x/time/rate"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -56,6 +57,8 @@ type WorkflowReconciler struct {
 	Workers int
 	// MaxObjectBytes is the largest Workflow that the controller writes; 0 means 1 MiB. A larger run fails.
 	MaxObjectBytes int
+	// PodCreateLimiter limits the Pod creates of all runs, or is nil for no limit.
+	PodCreateLimiter *rate.Limiter
 
 	created createdPods
 	// wake queues runs that a lock or a task result wakes.
@@ -129,6 +132,7 @@ func (r *WorkflowReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 		return ctrl.Result{}, err
 	}
 	actions, deletes := splitDeletes(res.Actions)
+	actions, later := limitCreates(actions, r.PodCreateLimiter)
 	took, messages, refused, err := r.applyAll(ctx, &wf, spec, actions)
 	if err != nil {
 		return ctrl.Result{}, err
@@ -138,6 +142,7 @@ func (r *WorkflowReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 		// The engine starts the node in the next step, now that it holds the lock.
 		result.RequeueAfter = lockStart
 	}
+	requeueBefore(&result, later)
 	wf.Status = res.Status
 	noteApplied(&wf.Status, messages, refused, &result)
 	if err := r.unlock(ctx, &wf, spec); err != nil {
@@ -310,7 +315,8 @@ const lockStart = 100 * time.Millisecond
 
 // applyAll applies the actions of one engine step. It returns true when a node took a lock, so that the run goes on
 // soon. It also returns the message of each node that waits for a lock: the holders, or the problem of its limit, and
-// the Pods that Kubernetes refused. The lock actions run one after the other, because they change the same Leases. The other actions are
+// the Pods that Kubernetes refused. The lock actions run one after the other, because they change the same Leases. All
+// tasks go into the queue in one transaction, because a commit for each task was slow. The other actions are
 // independent and run in parallel. The artifact repository is read once.
 func (r *WorkflowReconciler) applyAll(ctx context.Context, wf *chroniclev1alpha1.Workflow, spec *chroniclev1alpha1.WorkflowTemplateSpec,
 	actions []engine.Action) (bool, map[string]string, []nodeProblem, error) {
@@ -337,9 +343,10 @@ func (r *WorkflowReconciler) applyAll(ctx context.Context, wf *chroniclev1alpha1
 			rest = append(rest, a)
 		}
 	}
+	rest, tasks := splitEnqueues(rest)
+	refused := r.enqueueTasks(ctx, wf, tasks)
 	repo := sync.OnceValues(func() (*artifact.Repository, error) { return r.repository(ctx, wf.Namespace) })
 	var mu sync.Mutex
-	var refused []nodeProblem
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(applyWorkers)
 	for _, a := range rest {
@@ -391,8 +398,8 @@ func (r *WorkflowReconciler) apply(ctx context.Context, wf *chroniclev1alpha1.Wo
 			return fmt.Errorf("create the Pod of node %s: %w", a.NodeName, err)
 		}
 		r.created.add(wf.UID, pod.Name, time.Now())
-	case engine.EnqueueTask, engine.CancelTask:
-		return r.applyTask(ctx, wf, a)
+	case engine.CancelTask:
+		return r.cancelTask(ctx, a)
 	case engine.CreateWorkflow:
 		return r.createChild(ctx, wf, a)
 	case engine.ShutdownWorkflow:

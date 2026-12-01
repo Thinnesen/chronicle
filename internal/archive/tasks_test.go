@@ -214,8 +214,8 @@ func TestCompleteKinds(t *testing.T) {
 	}
 }
 
-// TestTaskNotifications covers the wake-ups: a new task notifies its queue, a result notifies its workflow, and a
-// second enqueue of the same task notifies nobody.
+// TestTaskNotifications covers the wake-ups: an enqueue notifies each of its queues once, a result notifies its
+// workflow, and a second enqueue of the same tasks notifies nobody.
 func TestTaskNotifications(t *testing.T) {
 	s := openTest(t)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -239,8 +239,10 @@ func TestTaskNotifications(t *testing.T) {
 			t.Fatalf("%d of 2 listeners after 5 s", n)
 		}
 	}
+	other := newTask(2)
+	other.Queue = "other"
 	for range 2 {
-		if err := s.Enqueue(ctx, newTask(0)); err != nil {
+		if err := s.Enqueue(ctx, newTask(0), newTask(1), other); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -253,16 +255,44 @@ func TestTaskNotifications(t *testing.T) {
 	}
 	// The two listeners use separate connections, so the order of their notifications is not fixed.
 	var msgs []string
-	for range 2 {
+	for range 3 {
 		select {
 		case msg := <-got:
 			msgs = append(msgs, msg)
 		case <-time.After(5 * time.Second):
-			t.Fatalf("notifications %q, want 2", msgs)
+			t.Fatalf("notifications %q, want 3", msgs)
 		}
 	}
 	slices.Sort(msgs)
-	if want := []string{"done team-a/wf", "queued team-a/default"}; !slices.Equal(msgs, want) {
+	select {
+	case msg := <-got:
+		msgs = append(msgs, msg)
+	case <-time.After(200 * time.Millisecond):
+	}
+	if want := []string{"done team-a/wf", "queued team-a/default", "queued team-a/other"}; !slices.Equal(msgs, want) {
 		t.Errorf("notifications %q, want %q", msgs, want)
+	}
+}
+
+// TestEnqueueBatch covers an enqueue of many tasks: one row for each ID, and the workers take them in the given order.
+func TestEnqueueBatch(t *testing.T) {
+	s := openTest(t)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, newTask(4), newTask(3), newTask(2), newTask(3), newTask(1), newTask(0)); err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for {
+		task, _, err := s.Poll(ctx, "team-a", "default", []string{"greet"}, "w1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if task == nil {
+			break
+		}
+		ids = append(ids, task.NodeID)
+	}
+	if want := []string{"n4", "n3", "n2", "n1", "n0"}; !slices.Equal(ids, want) {
+		t.Errorf("polled %q, want %q", ids, want)
 	}
 }
