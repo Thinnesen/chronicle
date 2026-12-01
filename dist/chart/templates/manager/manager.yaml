@@ -105,6 +105,7 @@ spec:
         # Set -1 to disable the webhook server
         - --webhook-port=-1
         {{- end }}
+        - --leader-elect
         {{- with .Values.manager.leaderElection }}
         {{- with .leaseDuration }}
         - --leader-elect-lease-duration={{ . }}

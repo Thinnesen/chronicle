@@ -16,6 +16,8 @@ The chart needs cert-manager for the webhook certificate (`certManager.enabled`)
 
 The admission webhook refuses a create when no controller replica answers. So keep at least 2 replicas. With more than 1 replica, the chart adds a PodDisruptionBudget (`minAvailable: 1`). It also adds a soft topology spread, so that the replicas prefer different nodes. Your own `manager.topologySpreadConstraints` replace this spread. With 1 replica, a restart of the controller stops all creates of runs until the new Pod is ready.
 
+The chart always sets `--leader-elect`. Your `manager.args` cannot remove it, so 2 replicas never run the engine at the same time.
+
 The leader renews its lease in the API server. When a renewal takes longer than the renew deadline, the leader stops and its Pod restarts. Another replica takes the lease after the lease duration. A slow etcd causes this. Look for "leader election lost" in the controller logs. Then raise the timings:
 
 | Value | Flag | Default |

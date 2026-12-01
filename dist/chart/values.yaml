@@ -43,10 +43,9 @@ manager:
   ##
   executorImageVolume: true
 
-  ## Arguments
+  ## Extra arguments. The template always adds --leader-elect.
   ##
-  args:
-    - --leader-elect
+  args: []
 
   ## Health probes.
   ## The manager serves the liveness (/healthz) and readiness (/readyz) endpoints on this port.
