@@ -44,7 +44,7 @@ func (b *boundary) runGroup(t *task) {
 		return
 	}
 	if len(g.Children) == 0 {
-		if msg := b.fanOutTooLarge(t, len(items)); msg != "" {
+		if msg := b.fanOutTooLarge(t, items); msg != "" {
 			b.e.setPhase(&g, v1alpha1.NodeError, msg)
 			b.e.save(g)
 			return
@@ -61,18 +61,25 @@ func (b *boundary) runGroup(t *task) {
 }
 
 // fanOutTooLarge returns a message when the estimated status of the run with a new fan-out is above maxRunBytes, or "".
-// The nodes inside an item are not known yet, so the controller size check stays the final guard.
-func (b *boundary) fanOutTooLarge(t *task, items int) string {
+// It counts only the items without a node: a retry keeps the nodes of the items that succeeded. The nodes inside an
+// item are not known yet, so the controller size check stays the final guard.
+func (b *boundary) fanOutTooLarge(t *task, items []apiextensionsv1.JSON) string {
 	perItem, retries, hint := nodeBytes, "", "Split the work into more runs"
 	if tmpl := b.e.templates[t.call.Template]; tmpl != nil && tmpl.RetryStrategy != nil {
 		perItem, retries, hint = retryItemBytes, " with retries", hint+", or remove the retries"
 	}
-	size := len(b.e.nodes)*nodeBytes + items*perItem
+	added := 0
+	for i := range items {
+		if _, ok := b.e.nodes[b.e.nodeID(itemNodeName(t.nodeName, i, items[i]))]; !ok {
+			added++
+		}
+	}
+	size := len(b.e.nodes)*nodeBytes + added*perItem
 	if size <= maxRunBytes {
 		return ""
 	}
 	return fmt.Sprintf("the fan-out of %d items%s would make the run too large: about %d KiB, more than the limit of %d KiB. %s",
-		items, retries, (size+1023)>>10, maxRunBytes>>10, hint)
+		len(items), retries, (size+1023)>>10, maxRunBytes>>10, hint)
 }
 
 // items returns the withItems list, the numbers of withSequence, or the parsed JSON list of withParam.

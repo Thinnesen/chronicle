@@ -201,6 +201,19 @@ func TestFanOutTooLarge(t *testing.T) {
 	}
 }
 
+// TestFanOutRetryFits retries a failed item of a large fan-out. The retry keeps the items that succeeded, and the size
+// estimate does not count them twice.
+func TestFanOutRetryFits(t *testing.T) {
+	spec := dagSpec("    - {name: a, template: r, withSequence: {count: 1000}}") + "\n- {name: r, container: {image: alpine, command: [run]}}"
+	s := retryRun(t, spec, "", map[string]v1alpha1.NodePhase{"wf.a(5:5)": failed}, nil)
+	if st := s.in.Status; st.Phase != v1alpha1.WorkflowSucceeded {
+		t.Errorf("run phase = %s, group %q", st.Phase, nodeByName(st, "wf.a").Message)
+	}
+	if len(s.pods) != 1 || s.pods["wf.a(5:5)"].NodeName == "" {
+		t.Errorf("the retry ran %d Pods, want only wf.a(5:5)", len(s.pods))
+	}
+}
+
 func TestSequenceItemsErrors(t *testing.T) {
 	none := func(string) (string, bool) { return "", false }
 	for _, seq := range []v1alpha1.Sequence{
