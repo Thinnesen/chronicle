@@ -27,3 +27,7 @@
 !ui/src/**
 ui/src/**/*.test.ts
 ui/src/**/*.test.tsx
+
+# Re-include the license files for the final image
+!LICENSE
+!NOTICE

@@ -47,6 +47,7 @@ COPY --from=builder /workspace/manager .
 # with input artifacts, an init container copies it.
 COPY --from=builder /workspace/chronicle-exec /chronicle-exec
 COPY --from=builder /workspace/chronicle-server /chronicle-server
+COPY LICENSE NOTICE /licenses/
 USER 65532:65532
 
 ENTRYPOINT ["/manager"]

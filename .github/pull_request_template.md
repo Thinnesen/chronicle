@@ -1,21 +1,11 @@
-<!-- See CONTRIBUTING.md for the details of each item. -->
+<!--
+This text becomes the commit message. The PR title becomes the commit subject.
+Write one change on each line. Start each line with 🔴 or 🟡.
+🔴 is a severe change: a change of behavior, a fix of a serious bug or a fix of a vulnerability.
+🟡 is a safe change: docs, tests, small fixes and version updates.
+Write full sentences in Simplified Technical English. See CONTRIBUTING.md.
+-->
 
-- [ ] The PR title is a conventional commit message, for example `fix: keep the outputs of a retried step`.
-- [ ] The commits are signed off (see CONTRIBUTING.md).
-- [ ] `make test lint` passes. For UI changes, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass in `ui/`.
-- [ ] Tests cover the change where they protect real behavior.
-- [ ] The docs describe a new or changed behavior.
+🟡 The retry of a step keeps the outputs of the last attempt.
 
 Fixes #
-
-### Why
-
-<!-- Say why you made the change. -->
-
-### What
-
-<!-- Say what you changed. Attach screenshots for UI changes. -->
-
-### How you tested it
-
-<!-- Say how you verified the change. -->

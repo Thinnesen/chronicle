@@ -43,7 +43,13 @@ jobs:
         run: make vulncheck
       - name: Lint the Helm chart
         run: make helm-lint
-      - name: Check that the chart has the current CRDs
+      # ui-proto is not here: it needs the node_modules of the UI.
+      - name: Check that the generated files are current
         run: |
-          make helm-crds
-          git diff --exit-code dist/chart
+          make manifests generate proto helm-crds
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --short
+            git diff
+            echo "::error::The generated files are not current. Run \"make manifests generate proto helm-crds\" and commit the result."
+            exit 1
+          fi
