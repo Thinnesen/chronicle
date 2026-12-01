@@ -5,3 +5,9 @@ minimumReleaseAge: 1440
 onlyBuiltDependencies: []
 strictPeerDependencies: true
 savePrefix: ""
+# Patched versions of transitive packages with advisories. Remove an entry when the parent package requires it.
+overrides:
+  cross-spawn: 7.1.2
+  seroval: 1.6.12
+  seroval-plugins: 1.6.12
+  minimatch@>=7 <11.0.1: 11.0.9
