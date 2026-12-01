@@ -1,0 +1,20 @@
+{{- /* Written by hand. During a node drain, one controller Pod stays to serve the webhook. */ -}}
+{{- if and (or (not (hasKey .Values.manager "enabled")) .Values.manager.enabled) (gt (int .Values.manager.replicas) 1) }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    app.kubernetes.io/name: {{ include "chronicle.name" . }}
+    helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version | replace "+" "_" }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    control-plane: controller-manager
+  name: {{ include "chronicle.resourceName" (dict "suffix" "controller-manager" "context" $) }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "chronicle.name" . }}
+      control-plane: controller-manager
+{{- end }}

@@ -6,11 +6,25 @@ This guide is for the platform team that installs and operates chronicle. The He
 
 | Part | What it does | Replicas |
 |---|---|---|
-| Controller (`chronicle-controller-manager`) | Runs the engine, creates the Pods, applies the schedules, archives finished runs. It also serves the admission webhook. | 1 or more. Only the leader works (`--leader-elect`). |
+| Controller (`chronicle-controller-manager`) | Runs the engine, creates the Pods, applies the schedules, archives finished runs. It also serves the admission webhook. | 2 by default (`manager.replicas`). All replicas serve the webhook. Only the leader runs the engine (`--leader-elect`). |
 | Server (`chronicle-server`) | Serves the API, the UI, the login and the log stream. It calls Kubernetes as the user (impersonation). | 1, or more with the archive (section 4). |
 | CRDs | `Workflow`, `WorkflowTemplate`, `ClusterWorkflowTemplate`, `CronWorkflow`. | The chart keeps them on uninstall (`crd.keep`). |
 
 The chart needs cert-manager for the webhook certificate (`certManager.enabled`).
+
+### Availability of the controller
+
+The admission webhook refuses a create when no controller replica answers. So keep at least 2 replicas. With more than 1 replica, the chart adds a PodDisruptionBudget (`minAvailable: 1`). It also adds a soft topology spread, so that the replicas prefer different nodes. Your own `manager.topologySpreadConstraints` replace this spread. With 1 replica, a restart of the controller stops all creates of runs until the new Pod is ready.
+
+The leader renews its lease in the API server. When a renewal takes longer than the renew deadline, the leader stops and its Pod restarts. Another replica takes the lease after the lease duration. A slow etcd causes this. Look for "leader election lost" in the controller logs. Then raise the timings:
+
+| Value | Flag | Default |
+|---|---|---|
+| `manager.leaderElection.leaseDuration` | `--leader-elect-lease-duration` | `15s` |
+| `manager.leaderElection.renewDeadline` | `--leader-elect-renew-deadline` | `10s` |
+| `manager.leaderElection.retryPeriod` | `--leader-elect-retry-period` | `2s` |
+
+For example, use `60s`, `40s` and `5s`. The renew deadline must be shorter than the lease duration. A longer lease duration makes the failover slower when the leader node fails.
 
 ## 2. Images
 

@@ -56,6 +56,20 @@ spec:
     spec:
       {{- with .Values.manager.topologySpreadConstraints }}
       topologySpreadConstraints: {{ toYaml . | nindent 10 }}
+      {{- else }}
+      {{- if gt (int .Values.manager.replicas) 1 }}
+      # The replicas prefer different nodes, so that one node failure does not stop the webhook.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ include "chronicle.name" . }}
+              control-plane: controller-manager
+          matchLabelKeys:
+            - pod-template-hash
+      {{- end }}
       {{- end }}
       {{- with .Values.manager.priorityClassName }}
       priorityClassName: {{ . | quote }}
@@ -90,6 +104,17 @@ spec:
         {{- else }}
         # Set -1 to disable the webhook server
         - --webhook-port=-1
+        {{- end }}
+        {{- with .Values.manager.leaderElection }}
+        {{- with .leaseDuration }}
+        - --leader-elect-lease-duration={{ . }}
+        {{- end }}
+        {{- with .renewDeadline }}
+        - --leader-elect-renew-deadline={{ . }}
+        {{- end }}
+        {{- with .retryPeriod }}
+        - --leader-elect-retry-period={{ . }}
+        {{- end }}
         {{- end }}
         {{- range .Values.manager.args }}
         - {{ tpl . $ }}
