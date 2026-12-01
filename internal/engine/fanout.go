@@ -17,12 +17,13 @@ import (
 // maxItems is the largest fan-out. It is also the CRD limit of withItems.
 const maxItems = expr.MaxItems
 
-// The byte estimates of a fan-out. The controller fails a run above maxRunBytes. A node takes about 0.5 KiB of the
-// status. An item with a retryStrategy has two nodes of about 0.75 KiB (measured: 2002 such nodes took 1479 KiB).
+// The byte estimates of a fan-out. The controller fails a run above maxRunBytes. It measures the whole Workflow, also
+// the managedFields entry of each node. So a node takes about 0.75 KiB (measured: 1503 Pod nodes took 1075 KiB, and
+// 2002 nodes of items with a retryStrategy took 1479 KiB). An item with a retryStrategy has two nodes.
 const (
 	maxRunBytes    = 1 << 20
-	nodeBytes      = 512
-	retryItemBytes = 1536
+	nodeBytes      = 768
+	retryItemBytes = 2 * nodeBytes
 )
 
 // runGroup runs a task with withItems or withParam. The task group node has one child for each item.

@@ -72,7 +72,7 @@ Validation: CEL rules and a validating webhook for the DAG (no cycles, known tem
 - `phase`: Pending, Running, Succeeded, Failed, Error, Suspended.
 - `nodes`: a map of node ID to node status (type, phase, start, end, message, outputs, retries, pod name).
 - `conditions`, `startedAt`, `finishedAt`, `estimatedDuration`.
-- Large status: the controller fails a run when its Workflow would be larger than 1 MiB. Then the run cannot reach the size limit of etcd. The engine fails a fan-out before its items start when the estimated status would be larger than 1 MiB (about 0.5 KiB for each node and each item, about 1.5 KiB for each item with retries).
+- Large status: the controller fails a run when its Workflow would be larger than 1 MiB. Then the run cannot reach the size limit of etcd. The engine fails a fan-out before its items start when the estimated status would be larger than 1 MiB (about 0.75 KiB for each node and each item, about 1.5 KiB for each item with retries).
 
 ### 3.3.1 Template references
 

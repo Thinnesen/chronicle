@@ -171,23 +171,24 @@ func TestWithSequence(t *testing.T) {
 // TestFanOutTooLarge fails a fan-out at its expansion when its nodes would make the run too large.
 func TestFanOutTooLarge(t *testing.T) {
 	tests := []struct {
-		name, tasks, retry string
-		pods               int
-		want               string
+		name, tasks, retry, group string
+		pods                      int
+		want                      string
 	}{
-		{"1000 items", "    - {name: a, template: r, withSequence: {count: 1000}}", "", 1000, ""},
+		{"1000 items", "    - {name: a, template: r, withSequence: {count: 1000}}", "", "wf.a", 1000, ""},
 		{"1000 then 500 items", `
     - {name: a, template: r, withSequence: {count: 1000}}
-    - {name: b, template: r, depends: a, withSequence: {count: 500}}`, "", 1500, ""},
-		{"650 items with retries", "    - {name: a, template: r, withSequence: {count: 650}}", "retryStrategy: {limit: 1}, ", 650, ""},
-		{"1000 items with retries", "    - {name: a, template: r, withSequence: {count: 1000}}", "retryStrategy: {limit: 1}, ", 0,
+    - {name: b, template: r, depends: a, withSequence: {count: 500}}`, "", "wf.b", 1000,
+			"the fan-out of 500 items would make the run too large: about 1127 KiB, more than the limit of 1024 KiB"},
+		{"650 items with retries", "    - {name: a, template: r, withSequence: {count: 650}}", "retryStrategy: {limit: 1}, ", "wf.a", 650, ""},
+		{"1000 items with retries", "    - {name: a, template: r, withSequence: {count: 1000}}", "retryStrategy: {limit: 1}, ", "wf.a", 0,
 			"the fan-out of 1000 items with retries would make the run too large: about 1501 KiB, more than the limit of 1024 KiB"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := newSim(t, dagSpec(tt.tasks)+"\n- {name: r, "+tt.retry+"container: {image: alpine, command: [run]}}", nil)
 			st := s.run()
-			if g := nodeByName(st, "wf.a"); !strings.Contains(g.Message, tt.want) || len(s.pods) != tt.pods {
+			if g := nodeByName(st, tt.group); !strings.Contains(g.Message, tt.want) || len(s.pods) != tt.pods {
 				t.Errorf("group %s %q, %d Pods, run %s", g.Phase, g.Message, len(s.pods), st.Phase)
 			}
 			if ok := st.Phase == v1alpha1.WorkflowSucceeded; ok != (tt.want == "") {
