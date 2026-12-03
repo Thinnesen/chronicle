@@ -13,6 +13,7 @@ import (
 	_ "k8s.io/client-go/plugin/pkg/client/auth"
 
 	"go.opentelemetry.io/otel"
+	"golang.org/x/time/rate"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -92,10 +93,15 @@ func main() {
 	}
 	var executorImage, archiveDSNFile string
 	var executorImageVolume bool
-	var workflowWorkers int
+	var workflowWorkers, podCreateBurst int
+	var podCreateQPS float64
 	var archiveRetention time.Duration
 	flag.IntVar(&workflowWorkers, "workflow-workers", 32,
 		"The number of runs that the controller reconciles at the same time.")
+	flag.Float64Var(&podCreateQPS, "pod-create-qps", 0,
+		"The largest number of workflow Pods that the controller creates each second, for all runs. 0 means no limit.")
+	flag.IntVar(&podCreateBurst, "pod-create-burst", 10,
+		"The number of workflow Pods that the controller can create at once above --pod-create-qps.")
 	flag.StringVar(&archiveDSNFile, "archive-dsn-file", "",
 		"A file with the PostgreSQL DSN of the archive. Without it, runs are not archived.")
 	flag.DurationVar(&archiveRetention, "archive-retention", 0,
@@ -213,6 +219,10 @@ func main() {
 		setupLog.Error(nil, "Set --executor-image or CHRONICLE_EXECUTOR_IMAGE")
 		os.Exit(1)
 	}
+	if podCreateQPS < 0 || (podCreateQPS > 0 && podCreateBurst < 1) {
+		setupLog.Error(nil, "Set --pod-create-qps to 0 or more, and --pod-create-burst to 1 or more")
+		os.Exit(1)
+	}
 	workflows := &controller.WorkflowReconciler{
 		Client:              mgr.GetClient(),
 		Scheme:              mgr.GetScheme(),
@@ -221,6 +231,9 @@ func main() {
 		APIReader:           mgr.GetAPIReader(),
 		Recorder:            mgr.GetEventRecorder("chronicle-controller"),
 		Workers:             workflowWorkers,
+	}
+	if podCreateQPS > 0 {
+		workflows.PodCreateLimiter = rate.NewLimiter(rate.Limit(podCreateQPS), podCreateBurst)
 	}
 	shutdownTraces, err := telemetry.Setup(context.Background(), "chronicle-controller")
 	if err != nil {

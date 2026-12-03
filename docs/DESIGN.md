@@ -96,6 +96,9 @@ Validation: CEL rules and a validating webhook for the DAG (no cycles, known tem
 The engine is pure: it has no I/O and no clock. It takes the spec, the status and the observed Pods. It returns actions, for example "create a Pod" or "delete a Pod", and the new status.
 The controller applies the actions. This makes the engine testable with table tests and fuzzing.
 
+- The controller applies at most 100 creates (Pods, tasks and child runs) in one reconcile, in the order of the engine. Then it saves the status and runs again after 100 ms. The engine asks again for the other creates, because their Pods, tasks or child runs do not exist yet. Their nodes stay Pending. So the status of a large fan-out shows after the first 100 creates, and a failed reconcile loses no visible work.
+- An optional rate limit of the controller (`--pod-create-qps`, `--pod-create-burst`) limits the Pod creates of all runs. A Pod create without a token waits for a later reconcile. There is no limit by default.
+
 - DAG: topological order, `depends` expressions (`A.Succeeded || B.Failed`), fan-out, `when`.
 - Steps: sequential groups of parallel steps.
 - Retries with backoff. Timeouts. Exit handlers. Suspend and resume. Manual approval.
@@ -209,6 +212,7 @@ A `task` template sends a task to a queue. A worker that an SDK runs takes the t
 - A `task` template has `name` (the task type), `queue` (default "default"), `heartbeatTimeout` and `scheduleToStartTimeout`. The template `timeout` is the start-to-close timeout: it starts when a worker takes the task. `scheduleToStartTimeout` starts when the task enters the queue, after the wait for a lock.
 - The worker gets the input parameters as a JSON object and returns JSON. The result becomes `outputs.result`. The fields of a result object become the output parameters with the same names. A result can have at most 64 KiB.
 - The engine stays pure. A task node has a `taskID` (`<workflow UID>/<node ID>`, with the retry suffix of the workflow). The engine returns `EnqueueTask` (idempotent) and `CancelTask` actions, and it reads the observed tasks like Pods. It decides the timeouts from `now`. It asks to run again every 2 s while a task waits or runs. A notification of a result wakes the run sooner.
+- The controller puts all tasks of one reconcile into the queue with one statement in one transaction. Each queue gets one notification. The tasks get rising creation times in the order of the engine, so that the workers take the first items of a fan-out first.
 - Delivery is at-least-once. A timeout or a stop fails the attempt and cancels its task: a late result is refused. A retry comes only from `retryStrategy`: each attempt is a new task. All attempts of a node have the same idempotency key (`<workflow UID>/<node name without the attempt>`), so that a worker can detect a repeated call.
 
 ## 8. Web UI

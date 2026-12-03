@@ -43,6 +43,13 @@ manager:
   ##
   executorImageVolume: true
 
+  ## Workflow Pods that the controller creates each second, for all runs. 0 means no limit.
+  ## Set a limit when large fan-outs overload the kubelet or the container runtime of the nodes.
+  ## podCreateBurst is the number of Pods that it can create at once above this rate.
+  ##
+  podCreateQPS: 0
+  podCreateBurst: 10
+
   ## Extra arguments. The template always adds --leader-elect.
   ##
   args: []

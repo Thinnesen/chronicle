@@ -388,8 +388,8 @@ type fakeQueue struct {
 	dbNow     time.Time
 }
 
-func (q *fakeQueue) Enqueue(_ context.Context, t archive.NewTask) error {
-	q.added = append(q.added, t)
+func (q *fakeQueue) Enqueue(_ context.Context, tasks ...archive.NewTask) error {
+	q.added = append(q.added, tasks...)
 	return nil
 }
 

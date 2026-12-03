@@ -49,11 +49,11 @@ type downQueue struct {
 
 var errFakeDown = errors.New("failed to connect to `user=chronicle`: 10.0.0.1:5432: connection refused")
 
-func (q *downQueue) Enqueue(ctx context.Context, t archive.NewTask) error {
+func (q *downQueue) Enqueue(ctx context.Context, tasks ...archive.NewTask) error {
 	if q.down {
 		return errFakeDown
 	}
-	return q.fakeQueue.Enqueue(ctx, t)
+	return q.fakeQueue.Enqueue(ctx, tasks...)
 }
 
 func (q *downQueue) ForWorkflow(ctx context.Context, uid string) ([]archive.Task, time.Time, error) {

@@ -58,16 +58,35 @@ func scanTask(row pgx.Row, extra ...any) (Task, error) {
 	return t, err
 }
 
-// Enqueue puts a task into the queue. A second enqueue of the same ID does nothing.
-func (s *Store) Enqueue(ctx context.Context, t NewTask) error {
+// Enqueue puts tasks into the queue in one transaction. A second enqueue of the same ID does nothing. Each queue gets
+// one notification. The tasks get rising creation times in the given order, so that the workers take them in this order.
+func (s *Store) Enqueue(ctx context.Context, tasks ...NewTask) error {
+	if len(tasks) == 0 {
+		return nil
+	}
+	cols := make([][]string, 11)
+	for _, t := range tasks {
+		for i, v := range []string{t.ID, t.Namespace, t.WorkflowUID, t.Workflow, t.NodeID, t.NodeName, t.IdempotencyKey,
+			t.Queue, t.Name, t.Input, t.Traceparent} {
+			cols[i] = append(cols[i], v)
+		}
+	}
+	args := make([]any, len(cols))
+	for i := range cols {
+		args[i] = cols[i]
+	}
 	// The notification wakes the long polls of the queue. PostgreSQL sends it at the commit.
 	_, err := s.pool.Exec(ctx, `WITH added AS (
-		INSERT INTO tasks (id, namespace, workflow_uid, workflow, node_id, node_name, idempotency_key, queue, name, input, traceparent)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11) ON CONFLICT (id) DO NOTHING RETURNING namespace, queue)
-		SELECT pg_notify('`+channelTaskQueued+`', namespace || '/' || queue) FROM added`,
-		t.ID, t.Namespace, t.WorkflowUID, t.Workflow, t.NodeID, t.NodeName, t.IdempotencyKey, t.Queue, t.Name, t.Input, t.Traceparent)
+		INSERT INTO tasks (id, namespace, workflow_uid, workflow, node_id, node_name, idempotency_key, queue, name, input, traceparent, created_at)
+		SELECT id, namespace, workflow_uid::uuid, workflow, node_id, node_name, idempotency_key, queue, name, input::jsonb, traceparent,
+			now() + (n - 1) * interval '1 microsecond'
+		FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[],
+			$10::text[], $11::text[]) WITH ORDINALITY
+			AS t(id, namespace, workflow_uid, workflow, node_id, node_name, idempotency_key, queue, name, input, traceparent, n)
+		ON CONFLICT (id) DO NOTHING RETURNING namespace, queue)
+		SELECT pg_notify('`+channelTaskQueued+`', q) FROM (SELECT DISTINCT namespace || '/' || queue AS q FROM added) queues`, args...)
 	if err != nil {
-		return fmt.Errorf("enqueue the task %s: %w", t.ID, err)
+		return fmt.Errorf("enqueue %d tasks, the first is %s: %w", len(tasks), tasks[0].ID, err)
 	}
 	return nil
 }
