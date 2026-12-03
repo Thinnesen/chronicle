@@ -91,11 +91,50 @@ the archive. Change the templates directly. `make helm-lint` and `make test-char
 
 ## Commits and pull requests
 
-- Use [Conventional Commits](https://www.conventionalcommits.org): `feat:`, `fix:`, `docs:`, `test:`, `refactor:`,
-  `perf:`, `build:`, `ci:`, `chore:`. The release notes come from them.
-- Sign off each commit to certify the [Developer Certificate of Origin](https://developercertificate.org): add the
-  `--signoff` flag to `git commit`.
-- Open the pull request against `main`. CI must pass before a review.
+Each pull request becomes one commit on `main` (squash merge). The PR title becomes the commit subject. The PR body
+becomes the commit body. The release notes come from the commit subjects.
+
+### The PR title
+
+- Use [Conventional Commits](https://www.conventionalcommits.org): `type(scope): summary`. The scope is optional.
+- The types are `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore` and `revert`. Add `!`
+  before the colon for a breaking change.
+- Write the scope and the first word of the summary in lowercase.
+- Do not end the title with a dot.
+- Keep the title at 100 characters or less.
+- Example: `fix(controller): keep the outputs of a retried step`.
+
+The check `PR title` in CI applies these rules.
+
+### The PR body
+
+- Write one change on each line. Start each line with a marker:
+  - 🔴 for a severe change: a change of behavior, a fix of a serious bug or a fix of a vulnerability.
+  - 🟡 for a safe change: docs, tests, small fixes and version updates.
+- Write full sentences in Simplified Technical English. End each sentence with a dot.
+- Add `Fixes #123` on the last line if the pull request closes an issue.
+
+### Before you ask for a review
+
+- `make test lint` passes.
+- For a UI change, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass in `ui/`. Attach screenshots.
+- Tests cover the change where they protect real behavior.
+- The docs describe a new or changed behavior.
+- Generated files are current. CI runs the generators and fails if a file changes.
+
+Open the pull request against `main`. CI must pass before a review.
+
+## After you open an issue
+
+The labels show the state of an issue:
+
+| Label | Meaning |
+|---|---|
+| `needs triage` | Nobody has examined the issue yet. Each new issue starts with this label. |
+| `waiting on author` | The issue needs more data from the author, for example a workflow that reproduces the bug. |
+| `accepted` | The bug or the feature is confirmed. A pull request for it is welcome. |
+
+An issue that stays in `waiting on author` for a long time can be closed.
 
 ## Releases
 

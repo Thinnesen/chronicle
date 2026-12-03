@@ -32,6 +32,7 @@ archives:
     files:
       - LICENSE
       - README.md
+      - NOTICE
 
 checksum:
   name_template: checksums.txt
@@ -50,10 +51,22 @@ changelog:
   use: github
   filters:
     exclude:
-      - "^docs:"
-      - "^test:"
-      - "^chore:"
-      - "^ci:"
+      - '^.*?(docs|test|chore|ci)(\(.+\))??!?:.+$'
+  groups:
+    - title: Features
+      regexp: '^.*?feat(\(.+\))??!?:.+$'
+      order: 0
+    - title: Fixes
+      regexp: '^.*?fix(\(.+\))??!?:.+$'
+      order: 1
+    - title: Performance
+      regexp: '^.*?perf(\(.+\))??!?:.+$'
+      order: 2
+    - title: Dependencies
+      regexp: '^.*?build\(deps.*\)!?:.+$'
+      order: 3
+    - title: Other
+      order: 999
 
 release:
   github:
@@ -62,6 +75,8 @@ release:
   extra_files:
     - glob: ./out/chronicle-*.tgz
   footer: |
+    Built from commit {{ .FullCommit }}.
+
     ## Install
 
     Image: `ghcr.io/thinnesen/chronicle:{{ .Version }}` (linux/amd64 and linux/arm64), signed with cosign.

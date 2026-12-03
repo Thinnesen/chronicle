@@ -1,0 +1,11 @@
+# Tools generate these files. GitHub collapses them in diffs and does not count them in the language statistics.
+gen/** linguist-generated
+ui/src/gen/** linguist-generated
+**/zz_generated.* linguist-generated
+config/crd/bases/** linguist-generated
+config/rbac/role.yaml linguist-generated
+dist/chart/templates/crd/** linguist-generated
+ui/pnpm-lock.yaml linguist-generated
+sdk/python/uv.lock linguist-generated
+sdk/rust/Cargo.lock linguist-generated
+go.sum linguist-generated
