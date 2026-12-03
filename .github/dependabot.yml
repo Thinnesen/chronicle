@@ -2,6 +2,9 @@ version: 2
 updates:
   - package-ecosystem: gomod
     directory: /
+    commit-message:
+      prefix: build
+      include: scope
     schedule:
       interval: weekly
     cooldown:
@@ -13,18 +16,27 @@ updates:
           - "sigs.k8s.io/*"
   - package-ecosystem: github-actions
     directory: /
+    commit-message:
+      prefix: build
+      include: scope
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
   - package-ecosystem: docker
     directory: /
+    commit-message:
+      prefix: build
+      include: scope
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
   - package-ecosystem: npm
     directory: /ui
+    commit-message:
+      prefix: build
+      include: scope
     schedule:
       interval: weekly
     cooldown:
@@ -34,12 +46,18 @@ updates:
         patterns: ["*"]
   - package-ecosystem: uv
     directory: /sdk/python
+    commit-message:
+      prefix: build
+      include: scope
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
   - package-ecosystem: cargo
     directory: /sdk/rust
+    commit-message:
+      prefix: build
+      include: scope
     schedule:
       interval: weekly
     cooldown:
