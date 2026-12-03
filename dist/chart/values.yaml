@@ -13,7 +13,20 @@ manager:
   ##
   enabled: true
 
-  replicas: 1
+  ## Two replicas keep the admission webhook up while one replica restarts. All replicas serve the webhook.
+  ## Only the leader runs the engine. With more than 1 replica, the chart adds a PodDisruptionBudget (minAvailable 1)
+  ## and a soft spread of the replicas over the nodes.
+  ##
+  replicas: 2
+
+  ## Leader election timings, for example "30s". Empty uses the defaults: 15s, 10s and 2s.
+  ## Raise them when etcd is slow and the leader loses its lease ("leader election lost").
+  ## The renew deadline must be shorter than the lease duration.
+  ##
+  leaderElection:
+    leaseDuration: ""
+    renewDeadline: ""
+    retryPeriod: ""
 
   ## The chronicle image. The controller, the server and the workflow executor use it.
   ## Pin it by digest in production: repository: ghcr.io/thinnesen/chronicle@sha256:...
@@ -30,10 +43,9 @@ manager:
   ##
   executorImageVolume: true
 
-  ## Arguments
+  ## Extra arguments. The template always adds --leader-elect.
   ##
-  args:
-    - --leader-elect
+  args: []
 
   ## Health probes.
   ## The manager serves the liveness (/healthz) and readiness (/readyz) endpoints on this port.
@@ -107,7 +119,7 @@ manager:
   ##
   # priorityClassName: ""
 
-  ## Topology spread constraints
+  ## Topology spread constraints. Without them, more than 1 replica gets a soft spread over the nodes.
   ##
   # topologySpreadConstraints: []
 
